@@ -272,6 +272,7 @@ export default function MqlPage() {
   const [error, setError] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [showGpSummary, setShowGpSummary] = useState(false)
+  const [gpPipelineFilter, setGpPipelineFilter] = useState<string>("All")
   const [mqlPipelineFilter, setMqlPipelineFilter] = useState<string>("All")
 
   const fetchData = useCallback(async (isRefresh = false) => {
@@ -748,9 +749,45 @@ export default function MqlPage() {
                 <p>• Deals in Qualified Out / Closed Lost stages are <strong style={{ color: C.red }}>excluded</strong> from the total</p>
               </div>
 
+              {/* Pipeline filter */}
+              {(() => {
+                const gpPipelines = Array.from(new Set(data.gpBreakdown.included.map((d) => d.pipeline)))
+                return gpPipelines.length > 1 ? (
+                  <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", marginBottom: "14px" }}>
+                    <span style={{ fontSize: "9px", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: C.muted, alignSelf: "center", marginRight: "4px" }}>Filter:</span>
+                    {["All", ...gpPipelines].map((p) => (
+                      <button
+                        key={p}
+                        onClick={() => setGpPipelineFilter(p)}
+                        style={{
+                          padding:       "3px 10px",
+                          borderRadius:  "999px",
+                          fontSize:      "10px",
+                          fontWeight:    600,
+                          cursor:        "pointer",
+                          border:        `1px solid ${gpPipelineFilter === p ? C.accent : C.border}`,
+                          background:    gpPipelineFilter === p ? C.accentDim : "transparent",
+                          color:         gpPipelineFilter === p ? C.accent : C.muted,
+                          letterSpacing: "0.02em",
+                          whiteSpace:    "nowrap",
+                        }}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                  </div>
+                ) : null
+              })()}
+
               {/* Included deals table */}
+              {(() => {
+                const filteredIncluded = gpPipelineFilter === "All" ? data.gpBreakdown.included : data.gpBreakdown.included.filter((d) => d.pipeline === gpPipelineFilter)
+                const filteredGp = filteredIncluded.reduce((s, d) => s + d.dealGp, 0)
+                return (
+              <>
               <p style={{ fontSize: "10px", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: C.muted, marginBottom: "10px" }}>
-                Included Deals ({data.gpBreakdown.includedCount}) — {fmtMoney(data.weightedGp)} weighted GP
+                Included Deals ({filteredIncluded.length}) — {fmtMoney(filteredGp)} weighted GP
+                {gpPipelineFilter !== "All" && <span style={{ fontSize: "9px", color: C.accent, marginLeft: "6px" }}>({gpPipelineFilter})</span>}
               </p>
 
               <div style={{ overflowX: "auto" }}>
@@ -765,7 +802,7 @@ export default function MqlPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.gpBreakdown.included.map((d) => (
+                    {filteredIncluded.map((d) => (
                       <tr key={d.id} style={{ borderBottom: `1px solid ${C.border}22` }}>
                         <td style={{ padding: "6px 8px", color: C.sage }}>
                           <a
@@ -799,31 +836,37 @@ export default function MqlPage() {
                     <tr style={{ borderTop: `2px solid ${C.border}` }}>
                       <td colSpan={6} style={{ padding: "8px 8px", fontWeight: 700, color: C.sage }}>Total Weighted GP</td>
                       <td style={{ padding: "8px 8px", textAlign: "right", fontFamily: MONO, fontWeight: 700, fontSize: "13px", color: C.accent }}>
-                        {fmtMoney(data.weightedGp)}
+                        {fmtMoney(filteredGp)}
                       </td>
                     </tr>
                   </tbody>
                 </table>
               </div>
+              </>
+                )
+              })()}
 
               {/* Deals with no amount */}
-              {data.gpBreakdown.dealsWithNoAmount > 0 && (
+              {data.gpBreakdown.dealsWithNoAmount > 0 && gpPipelineFilter === "All" && (
                 <p style={{ fontSize: "10px", color: C.amber, marginTop: "12px" }}>
                   {data.gpBreakdown.dealsWithNoAmount} non-UA deal{data.gpBreakdown.dealsWithNoAmount > 1 ? "s" : ""} with no amount set — contributing $0 to GP until amount is filled in.
                 </p>
               )}
 
               {/* Excluded deals */}
-              {data.gpBreakdown.excluded.length > 0 && (
+              {(() => {
+                const filteredExcluded = gpPipelineFilter === "All" ? data.gpBreakdown.excluded : data.gpBreakdown.excluded.filter((d) => d.pipeline === gpPipelineFilter)
+                return filteredExcluded.length > 0 ? (
                 <>
                   <p style={{ fontSize: "10px", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: C.red, marginTop: "20px", marginBottom: "10px" }}>
-                    Excluded Deals ({data.gpBreakdown.excludedCount}) — Qualified Out / Closed Lost
+                    Excluded Deals ({filteredExcluded.length}) — Qualified Out / Closed Lost
+                    {gpPipelineFilter !== "All" && <span style={{ fontSize: "9px", color: C.accent, marginLeft: "6px" }}>({gpPipelineFilter})</span>}
                   </p>
                   <p style={{ fontSize: "10px", color: C.muted, marginBottom: "10px" }}>
                     These deals entered MQL in {data.quarter} but have since been lost or qualified out. Their GP is not counted in the total. If the total GP has decreased, check here first.
                   </p>
                   <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                    {data.gpBreakdown.excluded.map((d) => (
+                    {filteredExcluded.map((d) => (
                       <a
                         key={d.id}
                         href={`https://app.hubspot.com/contacts/5606823/deal/${d.id}`}
@@ -851,7 +894,8 @@ export default function MqlPage() {
                     ))}
                   </div>
                 </>
-              )}
+              ) : null
+              })()}
             </div>
           )}
         </div>

@@ -21,6 +21,7 @@ const PIPELINE_NAMES: Record<string, string> = {
   "922793129": "Agentix Pipeline",
   "867371640": "UA Tricky Pipeline",
   "52357803":  "Bidmachine - Sign Ups",
+  "84566823":  "Bidmachine - Demand Sales - PMP",
 }
 
 // UA / Tricky pipelines: amount defaults to $125k per bundle if missing
@@ -125,6 +126,9 @@ const STAGE_NAMES: Record<string, string> = {
   "107224654": "Under Review", "1275149844": "AdMob/GAM",
   "107224655": "Approved", "107224657": "Live", "1319309459": "Paused",
   "107224658": "Promoted",
+  // Demand Sales - PMP
+  "158647982": "Prospecting", "158647983": "Meeting Set", "158647984": "Proposal Qualified",
+  "158647985": "Negotiation", "158647986": "Confirmation", "158647987": "PMP Live",
 }
 
 function quarterInfo() {
