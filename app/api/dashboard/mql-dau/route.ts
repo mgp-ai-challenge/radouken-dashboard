@@ -1,18 +1,10 @@
 import { NextResponse } from "next/server"
 import { searchDealsOr } from "@/lib/hubspot-deals"
+import { HUBSPOT_OWNER_NAMES } from "@/lib/hubspot-owners"
 
 const DAU_PROP = "normalised_dau__us_dau__tier_1__065"
 
-const OWNER_NAMES: Record<string, string> = {
-  "85618920":   "Nathan Boyer",
-  "93649099":   "Jade Graves",
-  "9728358":    "Joel Chang",
-  "18768155":   "Randy Barenscott",
-  "91133237":   "Dan Owens",
-  "63973247":   "Rachel Lu",
-  "73143157":   "Rosa Ru",
-  "61862887":   "Paul Childs",
-}
+const OWNER_NAMES = HUBSPOT_OWNER_NAMES
 
 const PIPELINE_NAMES: Record<string, string> = {
   "1273603":   "Bidmachine - Sales",
