@@ -187,7 +187,25 @@ function KpiCard({
 type ReviewsData  = { product: Pick<G2Product, "starRating" | "reviewsCount">; reviews: G2Review[]; dimensionTrends: DimensionTrend[] }
 type ProfileData  = { rank: G2Rank; weeklyViews: G2ProfileView[]; totalViewsThisMonth: number; totalViewsLastMonth: number }
 type CampaignsData = { campaigns: G2Campaign[] }
-type IntentData   = { companies: G2IntentCompany[]; totalThisMonth: number; totalThisWeek: number; hubspotPortalId: string }
+type IntentData   = {
+  companies: G2IntentCompany[]
+  totalMatched: number          // all actionable companies in the window (companies[] is the top 100)
+  truncated: boolean
+  last7Days: number
+  byActivity: { high: number; medium: number }
+  comparingCompetitors: number
+  hubspotPortalId: string
+}
+
+const SIGNAL_LABEL: Record<G2IntentCompany["signalType"], { text: string; hot: boolean }> = {
+  alternatives:  { text: "Viewed BidMachine alternatives", hot: true },
+  compare:       { text: "Compared BidMachine vs competitor", hot: true },
+  pricing:       { text: "Viewed pricing", hot: true },
+  profile:       { text: "Viewed BidMachine profile", hot: false },
+  category:      { text: "Browsed our G2 category", hot: false },
+  no_page_views: { text: "Researched competitors only", hot: false },
+  other:         { text: "G2 activity", hot: false },
+}
 
 // ─── Star rating helper ───────────────────────────────────────────────────────
 function StarRating({ rating }: { rating: number }) {
@@ -274,6 +292,7 @@ function computeFit(co: G2IntentCompany, enrichment: AppEnrichment | undefined):
   else if (ls === "salesqualifiedlead")       score += 15
   else if (ls === "marketingqualifiedlead")   score += 10
   else if (ls === "lead" || ls === "subscriber") score += 5
+  if (SIGNAL_LABEL[co.signalType]?.hot)       score += 10 // looked at alternatives / comparison / pricing
   if (enrichment?.hasApp === true)            score += 10
   if (co.relatedProducts.length > 0 || co.productName) score += 5
   const tier: "Hot" | "High" | "Medium" | "Low" =
@@ -317,7 +336,7 @@ export function G2Dashboard() {
       if (filterApp === "yes" && !appEnrichments.get(co.id)?.hasApp) return false
       if (filterApp === "no"  && appEnrichments.get(co.id)?.hasApp)  return false
       if (filterRelatedProduct !== "all") {
-        if (co.productName !== filterRelatedProduct && !co.relatedProducts.includes(filterRelatedProduct)) return false
+        if (!co.relatedProducts.includes(filterRelatedProduct)) return false
       }
       if (filterFit !== "all") {
         if (computeFit(co, appEnrichments.get(co.id)).tier !== filterFit) return false
@@ -331,10 +350,8 @@ export function G2Dashboard() {
     if (!intent) return []
     const tally = new Map<string, { total: number; byStage: Record<string, number> }>()
     for (const co of intent.companies) {
-      const products = new Set([
-        ...(co.productName ? [co.productName] : []),
-        ...co.relatedProducts,
-      ])
+      // productName is our own product (BidMachine) — only count the competitors
+      const products = new Set(co.relatedProducts.filter((p) => p !== co.productName))
       for (const name of products) {
         const entry = tally.get(name) ?? { total: 0, byStage: {} }
         entry.total++
@@ -528,19 +545,38 @@ export function G2Dashboard() {
             </span>
           )}
         />
+        {(() => {
+          // Review recency/velocity: G2 Grid and category rankings weight recent reviews,
+          // so "days since last review" is the number to act on, not the all-time count.
+          const dates = (reviews?.reviews ?? []).map((r) => new Date(r.createdAt).getTime()).filter((t) => !isNaN(t))
+          const last = dates.length ? Math.max(...dates) : null
+          const daysSince = last ? Math.floor((Date.now() - last) / 86_400_000) : null
+          const last12m = dates.filter((t) => Date.now() - t < 365 * 86_400_000).length
+          const stale = daysSince !== null && daysSince > 90
+          return (
+            <KpiCard
+              label="Last Review"
+              value={daysSince === null ? "—" : `${daysSince}d ago`}
+              Icon={Users}
+              accent={stale ? C.red : C.blue}
+              sub={reviews && (
+                <span style={{ fontSize: "11px", color: stale ? C.red : C.muted }}>
+                  {last12m} in last 12 months{stale ? " · ask happy customers for reviews" : ""}
+                </span>
+              )}
+            />
+          )
+        })()}
         <KpiCard
-          label="Total Reviews"
-          value={reviews ? fmtNum(reviews.product.reviewsCount) : "—"}
-          Icon={Users}
-          accent={C.blue}
-          sub={<span style={{ fontSize: "11px", color: C.muted }}>all time</span>}
-        />
-        <KpiCard
-          label={`Intent Signals · Last ${intentDays}d`}
-          value={intent ? String(intent.companies.length) : "—"}
+          label={`Actionable Intent · Last ${intentDays}d`}
+          value={intent ? fmtNum(intent.totalMatched) : "—"}
           Icon={Zap}
           accent={C.amber}
-          sub={<span style={{ fontSize: "11px", color: C.muted }}>rolling {intentDays} days</span>}
+          sub={intent && (
+            <span style={{ fontSize: "11px", color: C.muted }}>
+              {intent.comparingCompetitors} viewed alternatives/comparisons · {intent.last7Days} in last 7d
+            </span>
+          )}
         />
       </div>
 
@@ -748,11 +784,18 @@ export function G2Dashboard() {
               </div>
             </div>
           )}
+          <p style={{ fontSize: "11px", color: C.muted, margin: "0 0 10px" }}>
+            {intent.totalMatched > intent.companies.length
+              ? `Top ${intent.companies.length} of ${fmtNum(intent.totalMatched)} companies`
+              : `${intent.companies.length} companies`}
+            {" "}with medium/high activity or in consideration/decision stage, ranked by activity → stage → what they viewed → G2 score.
+            {" "}Low-activity awareness-only companies are left out.
+          </p>
           <div style={{ overflowX: "auto" }}>
             <table aria-label="G2 Buyer Intent Companies" style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
               <thead>
                 <tr>
-                  {["Company", "Activity", "Stage", "Intent Score", "Last Signal", "In HubSpot", "Lifecycle", "Fit", "Products", "App"].map((col) => (
+                  {["Company", "Activity", "Stage", "Intent Score", "Last Signal", "Owner", "Lifecycle", "Fit", "Competitors", "App"].map((col) => (
                     <th key={col} scope="col" style={{ textAlign: col === "Company" ? "left" : "center", padding: "6px 10px", color: C.muted, fontWeight: 600, fontSize: "10px", letterSpacing: "0.08em", textTransform: "uppercase", borderBottom: `1px solid ${C.border}` }}>
                       {col}
                     </th>
@@ -789,9 +832,16 @@ export function G2Dashboard() {
                               </a>
                             )}
                           </div>
+                          <span style={{
+                            display: "inline-block", marginTop: "4px", marginRight: "4px", padding: "1px 6px", borderRadius: "999px", fontSize: "9px", fontWeight: 700,
+                            background: SIGNAL_LABEL[co.signalType].hot ? C.accentDim : "rgba(124,140,148,0.10)",
+                            color: SIGNAL_LABEL[co.signalType].hot ? C.accent : C.slate,
+                          }}>
+                            {SIGNAL_LABEL[co.signalType].text}
+                          </span>
                           {co.industry && (
                             <span style={{ display: "inline-block", marginTop: "4px", padding: "1px 6px", borderRadius: "999px", fontSize: "9px", fontWeight: 600, background: "rgba(76,158,245,0.10)", color: C.blue }}>
-                              {co.industry}
+                              {co.industry.replace(/_/g, " ")}
                             </span>
                           )}
                           {co.intentDetails && (
@@ -817,13 +867,23 @@ export function G2Dashboard() {
                         <td style={{ padding: "10px 10px", textAlign: "center", fontFamily: MONO, color: co.intentScore !== null ? C.sageLight : C.muted }}>
                           {co.intentScore !== null ? co.intentScore : "—"}
                         </td>
-                        <td style={{ padding: "10px 10px", textAlign: "center", color: C.muted, fontSize: "11px" }}>
-                          {relTime(co.lastSignalAt)}
+                        <td style={{ padding: "10px 10px", textAlign: "center", color: C.muted, fontSize: "11px" }}
+                          title={co.signalDateIsEstimate ? "No date in G2 details — using the CRM update date" : `G2 activity on ${co.lastSignalAt.slice(0, 10)}`}>
+                          {relTime(co.lastSignalAt)}{co.signalDateIsEstimate ? "*" : ""}
                         </td>
-                        <td style={{ padding: "10px 10px", textAlign: "center" }}>
-                          <span style={{ padding: "2px 8px", borderRadius: "999px", fontSize: "10px", fontWeight: 600, background: C.accentDim, color: C.accent }}>
-                            Yes
-                          </span>
+                        <td style={{ padding: "10px 10px", textAlign: "center", fontSize: "11px", whiteSpace: "nowrap" }}>
+                          {co.owner && !co.ownerLeft ? (
+                            <span style={{ color: C.slate }}>{co.owner}</span>
+                          ) : (
+                            <span style={{ padding: "2px 8px", borderRadius: "999px", fontSize: "10px", fontWeight: 600,
+                              background: co.ownerLeft ? C.redDim : C.amberDim, color: co.ownerLeft ? C.red : C.amber }}
+                              title={co.ownerLeft ? `${co.owner} is no longer active in HubSpot` : "No HubSpot owner — nobody is following up"}>
+                              {co.ownerLeft ? "Owner left" : "Unowned"}
+                            </span>
+                          )}
+                          {co.openDeals > 0 && (
+                            <div style={{ fontSize: "9px", color: C.blue, marginTop: "3px" }}>{co.openDeals} open deal{co.openDeals > 1 ? "s" : ""}</div>
+                          )}
                         </td>
                         <td style={{ padding: "10px 10px", textAlign: "center" }}>
                           {co.lifecycleStage ? (() => {
@@ -860,10 +920,7 @@ export function G2Dashboard() {
                         </td>
                         <td style={{ padding: "10px 10px", textAlign: "center", maxWidth: "160px" }}>
                           {(() => {
-                            const all = [
-                              ...(co.productName ? [co.productName] : []),
-                              ...co.relatedProducts,
-                            ]
+                            const all = co.relatedProducts.filter((p) => p !== co.productName)
                             if (all.length === 0) return <span style={{ color: C.muted }}>—</span>
                             const visible = all.slice(0, 2)
                             const extra = all.length - visible.length
@@ -1027,7 +1084,9 @@ export function G2Dashboard() {
                 </p>
                 <p style={{ fontSize: "11px", color: C.slate }}>{profile.rank.category || "—"}</p>
               </div>
-              {reviews?.dimensionTrends && reviews.dimensionTrends.length > 0 ? (
+              {/* G2's survey-responses API returns null sub-scores for our reviews, so only use the
+                  per-dimension trend view when it has data; otherwise show product vs category averages. */}
+              {reviews?.dimensionTrends && reviews.dimensionTrends.some((t) => t.current > 0) ? (
                 reviews.dimensionTrends.map(({ dimension, key, current, direction, delta }) => (
                   <div key={key}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "5px" }}>

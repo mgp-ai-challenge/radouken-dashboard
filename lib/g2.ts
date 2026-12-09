@@ -55,6 +55,10 @@ export interface DimensionTrend {
   direction: "up" | "down" | "flat"
 }
 
+// What the company actually looked at on G2, from g2_buyer_intent_details.
+// "alternatives"/"compare" = evaluating us vs a competitor (strongest signal).
+export type G2SignalType = "alternatives" | "compare" | "pricing" | "profile" | "category" | "no_page_views" | "other"
+
 export interface G2IntentCompany {
   id: string
   name: string
@@ -63,7 +67,12 @@ export interface G2IntentCompany {
   activityLevel: "low" | "medium" | "high" | null
   buyingStage: "awareness" | "consideration" | "decision" | null
   intentDetails: string | null
-  lastSignalAt: string    // ISO date
+  lastSignalAt: string    // ISO date of the G2 activity (parsed from the details text), not the CRM edit date
+  signalDateIsEstimate: boolean // true when the details text had no date and we fell back to hs_lastmodifieddate
+  signalType: G2SignalType
+  owner: string | null
+  ownerLeft: boolean
+  openDeals: number
   lifecycleStage: string | null
   industry: string | null
   productName: string | null
