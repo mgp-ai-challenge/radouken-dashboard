@@ -118,3 +118,31 @@ export function mondayWeeksAgo(n: number): Date {
   monday.setUTCDate(monday.getUTCDate() - n * 7)
   return monday
 }
+
+// ─── Pipeline stage probabilities ─────────────────────────────────────────────
+// Read the win probability straight from each pipeline's stage settings.
+// The deal-level `hs_deal_stage_probability` is NOT recalculated on existing deals
+// when someone edits a stage's % in HubSpot, so it goes stale.
+let _stageProbCache: { ts: number; map: Map<string, number> } | null = null
+const STAGE_PROB_TTL = 5 * 60_000
+
+export async function getStageProbabilities(): Promise<Map<string, number>> {
+  if (_stageProbCache && Date.now() - _stageProbCache.ts < STAGE_PROB_TTL) return _stageProbCache.map
+  const res = await fetch("https://api.hubapi.com/crm/v3/pipelines/deals", {
+    headers: { Authorization: `Bearer ${HS_TOKEN}` },
+    cache: "no-store",
+  })
+  if (!res.ok) throw new Error(`HubSpot pipelines → ${res.status}`)
+  const data = (await res.json()) as {
+    results: Array<{ stages: Array<{ id: string; metadata?: { probability?: string } }> }>
+  }
+  const map = new Map<string, number>()
+  for (const pipeline of data.results ?? []) {
+    for (const stage of pipeline.stages ?? []) {
+      const p = parseFloat(stage.metadata?.probability ?? "")
+      if (!isNaN(p)) map.set(stage.id, p)
+    }
+  }
+  _stageProbCache = { ts: Date.now(), map }
+  return map
+}
