@@ -1,18 +1,10 @@
 import { NextResponse } from "next/server"
-import { searchDealsOr } from "@/lib/hubspot-deals"
+import { getStageProbabilities, searchDealsOr } from "@/lib/hubspot-deals"
+import { HUBSPOT_OWNER_NAMES } from "@/lib/hubspot-owners"
 
 const DAU_PROP = "normalised_dau__us_dau__tier_1__065"
 
-const OWNER_NAMES: Record<string, string> = {
-  "85618920":   "Nathan Boyer",
-  "93649099":   "Jade Graves",
-  "9728358":    "Joel Chang",
-  "18768155":   "Randy Barenscott",
-  "91133237":   "Dan Owens",
-  "63973247":   "Rachel Lu",
-  "73143157":   "Rosa Ru",
-  "61862887":   "Paul Childs",
-}
+const OWNER_NAMES = HUBSPOT_OWNER_NAMES
 
 const PIPELINE_NAMES: Record<string, string> = {
   "1273603":   "Bidmachine - Sales",
@@ -70,6 +62,27 @@ const SIGNED_STAGES = new Set([
   // Bidmachine - Sign Ups
   "107224655",   // Approved
   "107224657",   // Live
+])
+
+// Early-funnel stages: fixed 10% weight, overriding the HubSpot stage %.
+// Matched by stage ID (not label) so a rename in HubSpot doesn't silently drop the rule.
+const EARLY_STAGE_WEIGHT = 0.1
+const EARLY_STAGES = new Set([
+  // Marketing Qualified (Lead)
+  "1157536",    // Indirect
+  "1439890464", // Bidmachine - Sales
+  "1412577578", // UA: Sales & AM
+  "1298083687", // UA Tricky
+  "1458581345", // Agentix
+  "1403129015", // Direct Pipeline (Mediation & Anylook)
+  // Started Outreach
+  "1422061987", // Indirect
+  "1422061184", // UA: Sales & AM
+  "1422061183", // Direct Pipeline
+  // Sales Prospecting
+  "1855526",    // Indirect
+  "1213426007", // UA: Sales & AM
+  "1403129016", // Direct Pipeline
 ])
 
 // Qualified Out / Closed Lost stages — excluded from GP, shown separately
@@ -150,7 +163,7 @@ export async function GET() {
     // OR logic: matches the HubSpot report filters
     // Group 1: Date entered MQL this quarter
     // Group 2: Lead source = current quarter MQL label
-    const deals = await searchDealsOr(
+    const [deals, stageProb] = await Promise.all([searchDealsOr(
       [
         [
           { propertyName: "hs_v2_date_entered_1157536", operator: "GTE", value: qStart },
@@ -160,7 +173,13 @@ export async function GET() {
         ],
       ],
       [DAU_PROP, "pipeline", "dealname", "dealstage", "hubspot_owner_id", "notes_last_updated", "amount", "hs_deal_stage_probability"]
-    )
+    ),
+      // Live stage % from the pipeline settings; if that call fails we fall back to the deal's own value
+      getStageProbabilities().catch((e) => {
+        console.error("[mql-dau] pipeline probabilities unavailable, using deal values:", e)
+        return new Map<string, number>()
+      }),
+    ])
 
     let totalNormDau = 0
     let rawGp = 0
@@ -174,7 +193,9 @@ export async function GET() {
       const pipelineId = deal.properties.pipeline ?? "unknown"
       const stageId = deal.properties.dealstage ?? ""
       const amt = parseFloat(deal.properties.amount ?? "0") || 0
-      const prob = parseFloat(deal.properties.hs_deal_stage_probability ?? "0") || 0
+      // Prefer the stage % from the pipeline settings (always current); the deal-level
+      // hs_deal_stage_probability keeps the old % until the deal itself changes stage.
+      const prob = stageProb.get(stageId) ?? (parseFloat(deal.properties.hs_deal_stage_probability ?? "0") || 0)
       const dealName = deal.properties.dealname ?? `Deal ${deal.id}`
       const pipelineName = PIPELINE_NAMES[pipelineId] ?? pipelineId
       const stageName = EXCLUDED_STAGES[stageId] ?? STAGE_NAMES[stageId] ?? stageId
@@ -188,9 +209,12 @@ export async function GET() {
         gpExcluded.push({ id: deal.id, name: dealName, pipeline: pipelineName, stage: stageName, reason: EXCLUDED_STAGES[stageId], amount: amt })
         // Still count in pipeline split and MQL totals, just not GP
       } else {
-        // GP rules: weight=1.0 if Signed or later, else stage probability
-        const weight = SIGNED_STAGES.has(stageId) ? 1.0 : prob
-        const weightLabel = SIGNED_STAGES.has(stageId) ? "Signed" : `${Math.round(prob * 100)}%`
+        // GP rules: 1.0 if Signed or later, 10% for MQL / Started Outreach / Sales Prospecting,
+        // otherwise the HubSpot stage probability
+        const signed = SIGNED_STAGES.has(stageId)
+        const early = EARLY_STAGES.has(stageId)
+        const weight = signed ? 1.0 : early ? EARLY_STAGE_WEIGHT : prob
+        const weightLabel = signed ? "Signed" : early ? "10% (early stage)" : `${Math.round(prob * 100)}%`
         // UA/Tricky deals default to $125k per bundle if no amount
         const gpAmount = UA_PIPELINES.has(pipelineId) ? (amt > 0 ? amt : UA_DEFAULT_GP) : amt
         const dealGp = gpAmount * weight

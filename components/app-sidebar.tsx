@@ -4,7 +4,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   LayoutDashboard, LayoutList, Bug, Settings, Bot, TrendingUp,
-  RotateCcw, Star, BarChart2, Target, FileText, Zap, Filter, ChevronDown,
+  RotateCcw, Star, BarChart2, Target, FileText, Zap, Filter, ChevronDown, Radar,
 } from "lucide-react"
 import { cn, shellNavLink } from "@/lib/utils"
 import { useState } from "react"
@@ -21,6 +21,7 @@ const navItems: NavEntry[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/self-serve", label: "Self-Serve", icon: TrendingUp },
   { href: "/g2", label: "G2", icon: Star },
+  { href: "/website-visitors", label: "Website Visitors", icon: Radar },
   { href: "/blog-attribution", label: "Blog Attribution", icon: FileText },
   {
     label: "Funnel",
