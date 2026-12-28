@@ -43,3 +43,6 @@ pnpm-debug.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# sales plan: quotas, targets and names stay local (repo is public)
+/data/sales-plan.local.json

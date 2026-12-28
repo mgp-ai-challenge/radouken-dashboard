@@ -1,0 +1,63 @@
+{
+  "plan": {
+    "version": "v1",
+    "url": "https://example.com/your-plan-page",
+    "quarter": {
+      "label": "Q1 2027",
+      "start": "2027-01-01",
+      "end": "2027-03-31"
+    }
+  },
+  "teamTarget": {
+    "total": 0,
+    "indirect": 0,
+    "direct": 0,
+    "ua": 0,
+    "uaBundles": 0,
+    "sqls": 0,
+    "customersContacted": 0
+  },
+  "team": [
+    {
+      "name": "Rep One",
+      "ownerId": "<hubspot owner id>",
+      "quota": {
+        "indirect_non_gaming": 0,
+        "indirect_gaming": 0,
+        "direct_non_gaming": 0,
+        "direct_gaming": 0,
+        "ua_bundles": 0,
+        "ua_gp": 0,
+        "total": 0
+      }
+    },
+    {
+      "name": "Me",
+      "ownerId": "<your hubspot owner id>",
+      "quota": {
+        "indirect_non_gaming": 0,
+        "indirect_gaming": 0,
+        "direct_non_gaming": 0,
+        "direct_gaming": 0,
+        "ua_bundles": 0,
+        "ua_gp": 0,
+        "total": 0
+      }
+    }
+  ],
+  "me": {
+    "ownerId": "<your hubspot owner id>",
+    "targets": {
+      "sqls": 0,
+      "customersContacted": 0
+    },
+    "checkpoints": [
+      {
+        "date": "2027-01-31",
+        "uaBundles": 0,
+        "sqls": 0,
+        "customersContacted": 0
+      }
+    ]
+  }
+}
