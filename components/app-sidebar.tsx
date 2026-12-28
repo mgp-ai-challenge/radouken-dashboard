@@ -4,7 +4,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   LayoutDashboard, LayoutList, Bug, Settings, Bot, TrendingUp,
-  RotateCcw, Star, BarChart2, Target, FileText, Zap, Filter, ChevronDown, Radar,
+  RotateCcw, Star, BarChart2, Target, FileText, Zap, ChevronDown, Radar, Archive,
 } from "lucide-react"
 import { cn, shellNavLink } from "@/lib/utils"
 import { useState } from "react"
@@ -18,24 +18,25 @@ function isGroup(entry: NavEntry): entry is NavGroup {
 }
 
 const navItems: NavEntry[] = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/self-serve", label: "Self-Serve", icon: TrendingUp },
+  { href: "/", label: "Sales", icon: LayoutDashboard },
   { href: "/g2", label: "G2", icon: Star },
   { href: "/website-visitors", label: "Website Visitors", icon: Radar },
-  { href: "/blog-attribution", label: "Blog Attribution", icon: FileText },
-  {
-    label: "Funnel",
-    icon: Filter,
-    basePath: "/funnel",
-    children: [
-      { href: "/funnel/mql", label: "MQLs", icon: Zap },
-    ],
-  },
   { href: "/campaigns", label: "Campaigns", icon: BarChart2 },
   { href: "/agents", label: "Agents", icon: Bot },
   { href: "/workspace", label: "Project Workspace", icon: LayoutList },
-  { href: "/icp-sourcing", label: "UA Sourcing", icon: Target },
   { href: "/analytics", label: "Bug Tracking", icon: Bug },
+  {
+    label: "Archive",
+    icon: Archive,
+    basePath: "/archive",
+    children: [
+      { href: "/archive/overview", label: "Overview (old home)", icon: LayoutDashboard },
+      { href: "/archive/blog-attribution", label: "Blog Attribution", icon: FileText },
+      { href: "/archive/icp-sourcing", label: "UA Sourcing", icon: Target },
+      { href: "/archive/mql", label: "MQLs", icon: Zap },
+      { href: "/archive/self-serve", label: "Self-Serve", icon: TrendingUp },
+    ],
+  },
   { href: "/settings", label: "Settings", icon: Settings },
 ]
 
